@@ -28,7 +28,8 @@ def get_leave_balance(employee_id: str):
 
 
 # 2. Get holidays for the employee's office
-def list_holidays(employee_id: str):
+
+def list_holidays(employee_id: str, holiday_name: str = None):
     with get_connection() as conn:
         employee = conn.execute(
             "SELECT office FROM employees WHERE employee_id = %s",
@@ -40,15 +41,20 @@ def list_holidays(employee_id: str):
 
         office = employee[0]
 
-        rows = conn.execute(
-            """
+        query = """
             SELECT holiday_date, holiday_name, holiday_type
             FROM holidays
-            WHERE office = %s OR office = 'both'
-            ORDER BY holiday_date;
-            """,
-            (office,)
-        ).fetchall()
+            WHERE (office = %s OR office = 'both')
+        """
+        params = [office]
+
+        if holiday_name:
+            query += " AND holiday_name ILIKE %s"
+            params.append(f"%{holiday_name}%")
+
+        query += " ORDER BY holiday_date"
+
+        rows = conn.execute(query, tuple(params)).fetchall()
 
     return [
         {
@@ -58,6 +64,7 @@ def list_holidays(employee_id: str):
         }
         for row in rows
     ]
+
 
 
 # 3. Prepare a leave request (does NOT save it)
@@ -96,7 +103,7 @@ def apply_leave(
 def confirm_leave_request(
     employee_id: str,
     start_date: str,
-    end_date: str,
+    end_date: str,  
     reason: str
 ):
     start = date.fromisoformat(start_date)
@@ -129,3 +136,23 @@ def confirm_leave_request(
         "status": "pending",
         "message": "Leave request submitted for manager approval."
     }
+
+
+if __name__ == "__main__":
+    employee_id = "E1001"
+
+    print("\nLEAVE BALANCE")
+    print(get_leave_balance(employee_id))
+
+    print("\nHOLIDAYS")
+    print(list_holidays(employee_id))
+
+    print("\nLEAVE REQUEST PREVIEW")
+    print(
+        apply_leave(
+            employee_id,
+            "2027-01-20",
+            "2027-01-22",
+            "Personal work"
+        )
+    )
