@@ -192,28 +192,103 @@ def extract_sections(document: dict) -> list:
 
     return sections
 
+def extract_document_metadata(document: dict) -> dict:
+    content = document["content"]
 
+    # Extract policy version
+    version_match = re.search(
+        r"Version\s+([\d.]+)",
+        content,
+        re.IGNORECASE
+    )
+
+    # Extract effective date
+    date_match = re.search(
+    r"Effective\s+(\d{1,2}\s+[A-Za-z]+\s+\d{4})",
+    content,
+    re.IGNORECASE
+    )
+
+    metadata = {
+        "source": document["source"],
+        "file_type": document["file_type"],
+        "version": version_match.group(1) if version_match else None,
+        "effective_date": date_match.group(1) if date_match else None
+    }
+
+    return metadata
+
+
+def get_scope_metadata(source: str) -> dict:
+    scope_mapping = {
+        "Leave_Policy_v1_2025.pdf": {
+            "office": "all",
+            "employee_type": "permanent",
+            "status": "superseded"
+        },
+        "Leave_Policy_v2_2027.pdf": {
+            "office": ["Chennai", "Bengaluru"],
+            "employee_type": ["full_time", "intern"],
+            "status": "active"
+        },
+        "Work_From_Home_Policy.docx": {
+            "office": ["Chennai", "Bengaluru"],
+            "employee_type": ["full_time", "intern"],
+            "status": "active"
+        },
+        "Travel_and_Expense_Policy.docx": {
+            "office": "all",
+            "employee_type": "all",
+            "status": "active"
+        },
+        "Code_of_Conduct.md": {
+            "office": None,
+            "employee_type": None,
+            "status": "active"
+        },
+        "Probation_and_Onboarding.md": {
+            "office": None,
+            "employee_type": ["full_time", "intern"],
+            "status": "active"
+        }
+    }
+
+    return scope_mapping.get(source, {
+        "office": None,
+        "employee_type": None,
+        "status": "active"
+    })
 
 
 def create_chunks_with_metadata(document: dict) -> list:
-    chunks = chunk_text(document["content"])
+    sections = extract_sections(document)
+
+    document_metadata = extract_document_metadata(document)
+
+    # Get office and employee-type scope
+    scope_metadata = get_scope_metadata(document["source"])
 
     results = []
-  
-    for index, chunk in enumerate(chunks):
-        chunk_data = {
-            "content": chunk,
-            "metadata": {
-                "source": document["source"],
-                "file_type": document["file_type"],
-                "chunk_index": index
-            }
-        }
+    chunk_index = 0
 
-        results.append(chunk_data)
+    for section in sections:
+        chunks = chunk_text(section["content"])
+
+        for chunk in chunks:
+            chunk_data = {
+                "content": chunk,
+                "metadata": {
+                    **document_metadata,
+                    **scope_metadata,
+                    "section": section["section"],
+                    "chunk_index": chunk_index
+                }
+            }
+
+            results.append(chunk_data)
+            chunk_index += 1
 
     return results
-
 
 # 9. Test our ingestion
 if __name__ == "__main__":
@@ -268,56 +343,55 @@ if __name__ == "__main__":
     #     print("Content:", chunk[:150])
     
 
+    # print("\nALL POLICY DOCUMENTS CHUNKING TEST")
 
-    # print("\nTesting chunks with metadata:")
+    # all_chunks = []
 
-    # first_document = policies[0]
+    # for policy in policies:
+    #     chunks = create_chunks_with_metadata(policy)
+    #     all_chunks.extend(chunks)
 
-    # chunk_results = create_chunks_with_metadata(first_document)
+    #     print(f"\nDocument: {policy['source']}")
+    #     print(f"Total chunks: {len(chunks)}")
 
-    # for item in chunk_results[:2]:
-    #     print(item["metadata"])
-    #     print(item["content"][:100])
-    #     print("-" * 40)
+    #     if chunks:
+    #         print("Sample metadata:", chunks[0]["metadata"])
 
-    # print("Total chunks:", len(chunk_results))
-
-
-# print("\nPOLICY SECTION HEADINGS")
-
-# for document in policies:
-
-#     print("\nDocument:", document["source"])
-
-#     for line in document["content"].splitlines():
-
-#         line = line.strip()
-
-#         # Markdown headings
-#         if line.startswith("#"):
-#             print("Section:", line)
-
-#         # Numbered section headings
-#         elif re.match(r"^\d+(?:\.\d+)*\.\s+[A-Z]", line):
-
-#             if (
-#                 len(line) <= 70
-#                 and not line.endswith((".", "!", "?"))
-#             ):
-#                 print("Section:", line)
+    # print("\n" + "=" * 50)
+    # print("TOTAL DOCUMENTS:", len(policies))
+    # print("TOTAL CHUNKS:", len(all_chunks))
+    # print("=" * 50)
 
 
-    print("\nSECTION EXTRACTION TEST")
+    print("\nFINAL SCOPE METADATA TEST")
 
-    policy = policies[2]  # Leave Policy v2
+    policy = policies[2]
+
+    chunks = create_chunks_with_metadata(policy)
+
+    for chunk in chunks[:3]:
+        print("\nMetadata:", chunk["metadata"])
+        print("-" * 50)
+
+    # print("\nSECTION EXTRACTION TEST")
+
+    # policy = policies[2]  # Leave Policy v2
 
     sections = extract_sections(policy)
 
-    print("Document:", policy["source"])
-    print("Total sections:", len(sections))
+    # print("Document:", policy["source"])
+    # print("Total sections:", len(sections))
 
     for section in sections:
 
         print("\nSection:", section["section"])
         print("Content:", section["content"][:200])
         print("-" * 50)
+
+    # print("\nDOCUMENT METADATA TEST")
+
+    # policy = policies[2]
+
+    # metadata = extract_document_metadata(policy)
+
+    # print(metadata)
